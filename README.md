@@ -2,6 +2,7 @@
 
 **一个零依赖、可自托管的待办清单应用。** 只用 Node.js 内置模块，不需要数据库、不需要 npm install，`node server.js` 就能跑。
 
+[![CI](https://github.com/Move-0520/todo-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Move-0520/todo-app/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](package.json)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-blue)](package.json)

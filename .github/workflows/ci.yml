@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: 依赖检查（应当为零依赖）
+        run: |
+          node -e "const p=require('./package.json'); const n=Object.keys(p.dependencies||{}).length; console.log('dependencies:', n); if (n !== 0) process.exit(1)"
+
+      - name: 语法检查
+        run: |
+          node --check server.js
+          node --check lib/db.js
+          node --check netlify/functions/api.js
+
+      - name: 启动并冒烟测试 API
+        run: |
+          set -euo pipefail
+          PORT=3123 node server.js > server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:3123/ -o /dev/null; then break; fi
+            sleep 0.25
+          done
+
+          echo "--- 首页 ---"
+          curl -sf http://127.0.0.1:3123/ -o /dev/null
+          echo "OK"
+
+          echo "--- 新增 ---"
+          BODY=$(curl -sf -X POST http://127.0.0.1:3123/api/todos \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"CI smoke test"}')
+          echo "$BODY"
+          ID=$(printf '%s' "$BODY" | sed -E 's/.*"id":[[:space:]]*([0-9]+).*/\1/')
+          test -n "$ID"
+
+          echo "--- 更新 ---"
+          curl -sf -X PUT "http://127.0.0.1:3123/api/todos/$ID" \
+            -H 'Content-Type: application/json' \
+            -d '{"completed":true}' -o /dev/null
+
+          echo "--- 查询 ---"
+          curl -sf http://127.0.0.1:3123/api/todos -o /dev/null
+
+          echo "--- 删除 ---"
+          curl -sf -X DELETE "http://127.0.0.1:3123/api/todos/$ID" -o /dev/null
+
+          echo "--- 清理后数量 ---"
+          COUNT=$(curl -sf http://127.0.0.1:3123/api/todos | tr -cd '[' | wc -c)
+          echo "剩余条目: $COUNT"
+
+      - name: 失败时打印服务日志
+        if: failure()
+        run: cat server.log || true
