@@ -140,16 +140,21 @@ function handleAPI(req, res, parsed) {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      const data = parseJSON(body);
-      if (!data || !data.title || typeof data.title !== "string" || data.title.trim().length === 0)
-        return json({ error: "标题不能为空" }, 400);
-      const todo = {
-        id: nextId(todos), title: data.title.trim(), completed: false,
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      };
-      todos.push(todo);
-      writeTodos(todos);
-      json(todo, 201);
+      try {
+        const data = parseJSON(body);
+        if (!data || !data.title || typeof data.title !== "string" || data.title.trim().length === 0)
+          return json({ error: "标题不能为空" }, 400);
+        const todo = {
+          id: nextId(todos), title: data.title.trim(), completed: false,
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        };
+        todos.push(todo);
+        writeTodos(todos);
+        json(todo, 201);
+      } catch (err) {
+        console.error("POST /api/todos 写入失败:", err);
+        json({ error: "服务器错误，保存失败" }, 500);
+      }
     });
     return;
   }
@@ -160,16 +165,21 @@ function handleAPI(req, res, parsed) {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      const data = parseJSON(body);
-      if (!data) return json({ error: "无效的请求数据" }, 400);
-      if (data.title !== undefined) {
-        if (typeof data.title !== "string" || data.title.trim().length === 0) return json({ error: "标题不能为空" }, 400);
-        todos[idx].title = data.title.trim();
+      try {
+        const data = parseJSON(body);
+        if (!data) return json({ error: "无效的请求数据" }, 400);
+        if (data.title !== undefined) {
+          if (typeof data.title !== "string" || data.title.trim().length === 0) return json({ error: "标题不能为空" }, 400);
+          todos[idx].title = data.title.trim();
+        }
+        if (data.completed !== undefined) todos[idx].completed = Boolean(data.completed);
+        todos[idx].updatedAt = new Date().toISOString();
+        writeTodos(todos);
+        json(todos[idx], 200);
+      } catch (err) {
+        console.error("PUT /api/todos 写入失败:", err);
+        json({ error: "服务器错误，保存失败" }, 500);
       }
-      if (data.completed !== undefined) todos[idx].completed = Boolean(data.completed);
-      todos[idx].updatedAt = new Date().toISOString();
-      writeTodos(todos);
-      json(todos[idx], 200);
     });
     return;
   }
@@ -227,16 +237,26 @@ function serveStatic(pathname, res) {
 
 // ----- Main Server -----
 const server = http.createServer((req, res) => {
-  const parsed = url.parse(req.url, true);
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
-  if (parsed.pathname.startsWith("/api/")) return handleAPI(req, res, parsed);
-  if (serveStatic(parsed.pathname, res)) return;
-  // 其余非 API 请求都返回首页
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  res.end(INDEX_HTML);
+  try {
+    const parsed = url.parse(req.url, true);
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+    if (parsed.pathname.startsWith("/api/")) return handleAPI(req, res, parsed);
+    if (serveStatic(parsed.pathname, res)) return;
+    // 其余非 API 请求都返回首页
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(INDEX_HTML);
+  } catch (err) {
+    console.error("请求处理失败:", err);
+    if (!res.headersSent) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "服务器错误" }));
+    } else {
+      res.end();
+    }
+  }
 });
 
 console.log("🚀 端口:", PORT, "环境:", process.env.VERCEL ? "Vercel" : "Railway/本地");
