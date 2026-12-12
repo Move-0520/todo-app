@@ -48,6 +48,17 @@ jobs:
           curl -sf http://127.0.0.1:3123/ -o /dev/null
           echo "OK"
 
+          echo "--- PWA 静态资源 ---"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3123/manifest.webmanifest)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3123/sw.js)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3123/icons/icon-192.png)" = "200"
+          curl -s http://127.0.0.1:3123/manifest.webmanifest | grep -q '"name"'
+          echo "OK"
+
+          echo "--- 前端回归检查（防止 fetch 漏传参数）---"
+          curl -sf http://127.0.0.1:3123/ | grep -q 'fetch(p,o)'
+          echo "OK"
+
           echo "--- 新增 ---"
           BODY=$(curl -sf -X POST http://127.0.0.1:3123/api/todos \
             -H 'Content-Type: application/json' \

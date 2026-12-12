@@ -1,4 +1,4 @@
-﻿const http = require("http");
+const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const url = require("url");
@@ -12,6 +12,9 @@ const INDEX_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#667eea" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <title>待办清单</title>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -63,6 +66,9 @@ const INDEX_HTML = `<!DOCTYPE html>
     .loading{text-align:center;padding:40px;color:#94a3b8}
     .spinner{display:inline-block;width:28px;height:28px;border:3px solid #e2e8f0;border-top-color:#667eea;border-radius:50%;animation:spin .8s linear infinite;margin-bottom:8px}
     @keyframes spin{to{transform:rotate(360deg)}}
+    .toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+    .tool-btn{padding:6px 12px;border:1.5px solid #e2e8f0;border-radius:8px;background:white;color:#64748b;font-size:.82rem;cursor:pointer;transition:all .2s}
+    .tool-btn:hover{border-color:#667eea;color:#667eea}
     @media(max-width:640px){.container{padding:24px 16px;margin:20px auto;border-radius:16px}header h1{font-size:1.5rem}.add-form{flex-direction:column}.add-form button{width:100%}}
   </style>
 </head>
@@ -82,6 +88,11 @@ const INDEX_HTML = `<!DOCTYPE html>
       </div>
       <span class="filter-count" id="filterCount"></span>
     </div>
+    <div class="toolbar">
+      <button class="tool-btn" onclick="exportTodos()">⬇️ 导出备份</button>
+      <button class="tool-btn" onclick="pickImport()">⬆️ 导入</button>
+      <input type="file" id="importFile" accept="application/json,.json" style="display:none" onchange="handleImport(this)" />
+    </div>
     <div id="todoList" class="todo-list"><div class="loading"><div class="spinner"></div><p>加载中...</p></div></div>
     <footer id="footer" style="display:none"><button class="clear-btn" onclick="clearCompleted()">清除已完成事项</button></footer>
   </div>
@@ -89,7 +100,7 @@ const INDEX_HTML = `<!DOCTYPE html>
   <script>
     let todos=[],currentFilter="all";
     const el=t=>document.getElementById(t),todoList=el("todoList"),addForm=el("addForm"),addInput=el("addInput"),addBtn=el("addBtn"),errorBanner=el("errorBanner"),errorText=el("errorText"),filterCount=el("filterCount"),footer=el("footer"),toast=el("toast");
-    async function api(m,p,b){const o={method:m,headers:{"Content-Type":"application/json"}};if(b)o.body=JSON.stringify(b);const r=await fetch(p),d=await r.json();if(!r.ok)throw new Error(d.error||"请求失败");return d}
+    async function api(m,p,b){const o={method:m,headers:{"Content-Type":"application/json"}};if(b)o.body=JSON.stringify(b);const r=await fetch(p,o),d=await r.json();if(!r.ok)throw new Error(d.error||"请求失败");return d}
     function showToast(m){toast.textContent=m;toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),2500)}
     async function loadTodos(){todoList.innerHTML='<div class="loading"><div class="spinner"></div><p>加载中...</p></div>';errorBanner.classList.remove("show");try{todos=await api("GET","/api/todos");render()}catch(e){errorText.textContent="无法加载待办事项："+e.message;errorBanner.classList.add("show");todoList.innerHTML='<div class="todo-empty"><div class="icon">😢</div><p>加载失败</p></div>'}}
     addForm.addEventListener("submit",async e=>{e.preventDefault();const t=addInput.value.trim();if(!t)return;addBtn.disabled=true;addBtn.textContent="添加中...";try{const o=await api("POST","/api/todos",{title:t});todos.unshift(o);addInput.value="";addInput.focus();render();showToast("✅ 添加成功")}catch(e){showToast("❌ "+e.message)}finally{addBtn.disabled=false;addBtn.textContent="添加"}});
@@ -101,6 +112,10 @@ const INDEX_HTML = `<!DOCTYPE html>
     function setFilter(f){currentFilter=f;document.querySelectorAll(".filter-btn").forEach(b=>b.classList.toggle("active",b.dataset.filter===f));render()}
     function render(){const f=todos.filter(t=>{if(currentFilter==="active")return!t.completed;if(currentFilter==="completed")return t.completed;return true});const a=todos.filter(t=>!t.completed).length,d=todos.filter(t=>t.completed).length;filterCount.innerHTML=a>0?"还剩 <strong>"+a+"</strong> 项待完成":todos.length>0?"全部完成 🎉":"";footer.style.display=d>0?"block":"none";if(!f.length){const e=currentFilter==="all"?"📝":currentFilter==="active"?"🎉":"📭",m=currentFilter==="all"?"还没有待办事项，添加一个吧！":currentFilter==="active"?"所有事项都已完成！太棒了 🎉":"还没有已完成的事项";todoList.innerHTML='<div class="todo-empty"><div class="icon">'+e+"</div><p>"+m+"</p></div>";return}todoList.innerHTML=f.map(t=>'<div class="todo-item'+(t.completed?" completed":"")+'" data-id="'+t.id+'"><div class="checkbox'+(t.completed?" checked":"")+'" onclick="toggleTodo('+t.id+')"></div><span class="todo-title" ondblclick="startEdit('+t.id+')">'+esc(t.title)+'</span><div class="actions">'+(t.completed?"":'<button class="action-btn edit" onclick="startEdit('+t.id+')" title="编辑"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>')+'<button class="action-btn delete" onclick="deleteTodo('+t.id+')" title="删除"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button></div></div>').join("")}
     function esc(t){const d=document.createElement("div");d.textContent=t;return d.innerHTML}
+    function exportTodos(){if(!todos.length){showToast("没有可导出的数据");return}const data=JSON.stringify({version:1,exportedAt:new Date().toISOString(),todos:todos},null,2);const blob=new Blob([data],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="todo-backup-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(a.href);showToast("已导出 "+todos.length+" 项")}
+    function pickImport(){el("importFile").click()}
+    async function handleImport(input){const f=input.files&&input.files[0];if(!f)return;input.value="";try{const text=await f.text();const parsed=JSON.parse(text);const list=Array.isArray(parsed)?parsed:(parsed.todos||[]);if(!Array.isArray(list)||!list.length){showToast("文件里没有数据");return}let ok=0,fail=0;for(const item of list){try{const title=String(item.title||"").trim();if(!title)continue;const created=await api("POST","/api/todos",{title:title.slice(0,200)});if(item.completed){await api("PUT","/api/todos/"+created.id,{completed:true})}ok++}catch(e){fail++}}await loadTodos();showToast("导入完成：成功 "+ok+" 项"+(fail?"，失败 "+fail+" 项":""))}catch(e){showToast("导入失败："+e.message)}}
+    if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}
     loadTodos();
   </script>
 </body>
@@ -168,6 +183,48 @@ function handleAPI(req, res, parsed) {
   json({ error: "接口不存在" }, 404);
 }
 
+// ----- Static (PWA) -----
+const STATIC_MIME = {
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
+function serveStatic(pathname, res) {
+  const allowed =
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname.startsWith("/icons/");
+  if (!allowed) return false;
+
+  const publicDir = path.join(__dirname, "public");
+  const file = path.normalize(path.join(publicDir, pathname.replace(/^\/+/, "")));
+  if (!file.startsWith(publicDir + path.sep)) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Forbidden");
+    return true;
+  }
+
+  let data;
+  try {
+    data = fs.readFileSync(file);
+  } catch {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Not found");
+    return true;
+  }
+
+  const ext = path.extname(file).toLowerCase();
+  res.writeHead(200, {
+    "Content-Type": STATIC_MIME[ext] || "application/octet-stream",
+    "Cache-Control": "public, max-age=3600",
+  });
+  res.end(data);
+  return true;
+}
+
 // ----- Main Server -----
 const server = http.createServer((req, res) => {
   const parsed = url.parse(req.url, true);
@@ -176,7 +233,8 @@ const server = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
   if (parsed.pathname.startsWith("/api/")) return handleAPI(req, res, parsed);
-  // 所有非 API 请求都返回首页
+  if (serveStatic(parsed.pathname, res)) return;
+  // 其余非 API 请求都返回首页
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
   res.end(INDEX_HTML);
 });

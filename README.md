@@ -15,8 +15,9 @@
 - **完成状态** —— 点圆圈勾选，已完成自动划线
 - **筛选** —— 全部 / 进行中 / 已完成
 - **一键清理** —— 清除所有已完成事项
+- **导入 / 导出** —— 一键把全部数据导出成 JSON 备份，也能从备份文件恢复
+- **可安装到手机** —— 支持 PWA，添加到主屏幕后像原生 App 一样打开，断网也能看
 - **数据持久化** —— 本地写 JSON 文件，重启不丢
-- **响应式** —— 手机浏览器也能正常用
 - **零依赖** —— 没有 node_modules，没有供应链风险
 
 ## 🚀 快速开始
@@ -31,15 +32,27 @@ node server.js
 
 改端口：`PORT=8080 node server.js`
 
+## 📱 安装到手机（PWA）
+
+用手机浏览器打开应用后：
+
+- **Android / Chrome**：菜单 →「添加到主屏幕」
+- **iOS / Safari**：分享 →「添加到主屏幕」
+
+添加后会以独立窗口打开，安卓上还能离线访问（首次打开需联网一次）。
+
 ## 🗂️ 项目结构
 
 ```
 todo-app/
-├── server.js                 # 本地服务器（静态托管 + REST API）
+├── server.js                 # 本地服务器（静态托管 + REST API + PWA 资源）
 ├── lib/
 │   └── db.js                 # JSON 文件读写，自动初始化
 ├── public/
-│   └── index.html            # 单页前端（HTML + CSS + 原生 JS）
+│   ├── index.html            # 单页前端（HTML + CSS + 原生 JS）
+│   ├── manifest.webmanifest  # PWA 清单
+│   ├── sw.js                 # Service Worker（离线缓存）
+│   └── icons/                # PWA 图标 192 / 512 / maskable
 ├── data/
 │   └── todos.json            # 数据文件，首次运行自动创建
 ├── netlify/
@@ -52,7 +65,7 @@ todo-app/
 └── package.json
 ```
 
-> 单文件 `server.js` 同时负责静态资源和 API，所以本地和 Vercel / Railway 用法一致；Netlify 走 `netlify/functions/api.js`。
+> `server.js` 同时负责静态资源、PWA 文件和 API，所以本地、Vercel、Railway 用法一致；Netlify 走 `netlify/functions/api.js` + 静态目录。
 
 ## 📡 API
 
@@ -62,6 +75,20 @@ todo-app/
 | `POST` | `/api/todos` | `{"title":"写周报"}` | 新增 |
 | `PUT` | `/api/todos/:id` | `{"completed":true}` / `{"title":"新标题"}` | 更新 |
 | `DELETE` | `/api/todos/:id` | — | 删除 |
+
+## 💾 备份格式
+
+导出的 JSON 长这样，导入时两种格式都认（裸数组或带 `todos` 字段）：
+
+```json
+{
+  "version": 1,
+  "exportedAt": "2026-12-12T08:00:00.000Z",
+  "todos": [
+    { "id": 1, "title": "写周报", "completed": false }
+  ]
+}
+```
 
 ## ☁️ 部署
 
@@ -79,6 +106,7 @@ todo-app/
 
 - **后端**：Node.js 原生 `http` 模块（无 Express）
 - **前端**：原生 HTML / CSS / JavaScript（无框架）
+- **离线**：Service Worker + Cache API
 - **存储**：JSON 文件
 
 ## 📄 License
